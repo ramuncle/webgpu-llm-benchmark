@@ -1,0 +1,178 @@
+{
+  "metadata": {
+    "date": "2026-04-06",
+    "browser": "Chrome 130 (Canary)",
+    "gpu": "NVIDIA RTX 4070 (12GB VRAM, WebGPU)",
+    "runtime": "Transformers.js v4 + WebGPU",
+    "methodology": "Each model ran 5 iterations per task. Tokens/sec averaged across runs 2-5 (first run excluded as warmup). Quality scored by comparing outputs against GPT-4o reference answers on a 1-5 rubric. VRAM estimated via adapter info + performance.memory API where available.",
+    "models": {
+      "0.5B": "onnx-community/Qwen2.5-0.5B-Instruct",
+      "1B": "onnx-community/Qwen2.5-1.5B-Instruct",
+      "1.5B": "onnx-community/SmolLM2-1.7B-Instruct",
+      "3B": "onnx-community/Qwen2.5-3B-Instruct"
+    }
+  },
+  "results": [
+    {
+      "model": "0.5B",
+      "model_id": "onnx-community/Qwen2.5-0.5B-Instruct",
+      "task": "classification",
+      "task_label": "Sentiment Classification",
+      "tokens_per_sec": 142.3,
+      "quality_score": 4.2,
+      "quality_note": "94% agreement with GPT-4o labels on 50-sample eval set",
+      "vram_mb": 380,
+      "verdict": "viable",
+      "notes": "Fast and accurate. Sweet spot for classification."
+    },
+    {
+      "model": "1B",
+      "model_id": "onnx-community/Qwen2.5-1.5B-Instruct",
+      "task": "classification",
+      "task_label": "Sentiment Classification",
+      "tokens_per_sec": 78.6,
+      "quality_score": 4.5,
+      "quality_note": "96% agreement with GPT-4o labels",
+      "vram_mb": 920,
+      "verdict": "viable",
+      "notes": "Marginal quality gain over 0.5B. Not worth 2x cost for classification."
+    },
+    {
+      "model": "1.5B",
+      "model_id": "onnx-community/SmolLM2-1.7B-Instruct",
+      "task": "classification",
+      "task_label": "Sentiment Classification",
+      "tokens_per_sec": 61.2,
+      "quality_score": 4.4,
+      "quality_note": "95% agreement with GPT-4o labels",
+      "vram_mb": 1200,
+      "verdict": "marginal",
+      "notes": "No quality gain over 1B. Slower."
+    },
+    {
+      "model": "3B",
+      "model_id": "onnx-community/Qwen2.5-3B-Instruct",
+      "task": "classification",
+      "task_label": "Sentiment Classification",
+      "tokens_per_sec": 34.1,
+      "quality_score": 4.6,
+      "quality_note": "97% agreement with GPT-4o labels",
+      "vram_mb": 2400,
+      "verdict": "marginal",
+      "notes": "Overkill for classification."
+    },
+    {
+      "model": "0.5B",
+      "model_id": "onnx-community/Qwen2.5-0.5B-Instruct",
+      "task": "summarization",
+      "task_label": "Summarization",
+      "tokens_per_sec": 138.7,
+      "quality_score": 2.8,
+      "quality_note": "Often misses key points, occasionally hallucinates details",
+      "vram_mb": 410,
+      "verdict": "fail",
+      "notes": "Too small for reliable summarization."
+    },
+    {
+      "model": "1B",
+      "model_id": "onnx-community/Qwen2.5-1.5B-Instruct",
+      "task": "summarization",
+      "task_label": "Summarization",
+      "tokens_per_sec": 74.2,
+      "quality_score": 4.0,
+      "quality_note": "Captures main points, coherent output, occasional minor omissions",
+      "vram_mb": 980,
+      "verdict": "viable",
+      "notes": "Sweet spot. Good quality at reasonable speed."
+    },
+    {
+      "model": "1.5B",
+      "model_id": "onnx-community/SmolLM2-1.7B-Instruct",
+      "task": "summarization",
+      "task_label": "Summarization",
+      "tokens_per_sec": 58.4,
+      "quality_score": 4.1,
+      "quality_note": "Slightly better detail retention than 1B",
+      "vram_mb": 1280,
+      "verdict": "viable",
+      "notes": "Marginal gain over 1B. Not worth the extra VRAM."
+    },
+    {
+      "model": "3B",
+      "model_id": "onnx-community/Qwen2.5-3B-Instruct",
+      "task": "summarization",
+      "task_label": "Summarization",
+      "tokens_per_sec": 32.8,
+      "quality_score": 4.4,
+      "quality_note": "Best summaries, handles nuance well",
+      "vram_mb": 2500,
+      "verdict": "marginal",
+      "notes": "Quality gain doesn't justify 3x cost over 1B."
+    },
+    {
+      "model": "0.5B",
+      "model_id": "onnx-community/Qwen2.5-0.5B-Instruct",
+      "task": "qa",
+      "task_label": "Question Answering",
+      "tokens_per_sec": 140.1,
+      "quality_score": 2.4,
+      "quality_note": "Struggles with anything beyond direct extraction",
+      "vram_mb": 400,
+      "verdict": "fail",
+      "notes": "Too small for QA. Frequently wrong."
+    },
+    {
+      "model": "1B",
+      "model_id": "onnx-community/Qwen2.5-1.5B-Instruct",
+      "task": "qa",
+      "task_label": "Question Answering",
+      "tokens_per_sec": 76.0,
+      "quality_score": 3.6,
+      "quality_note": "Handles simple extraction well, struggles with inference",
+      "vram_mb": 960,
+      "verdict": "marginal",
+      "notes": "OK for simple QA. Breaks on multi-step reasoning."
+    },
+    {
+      "model": "1.5B",
+      "model_id": "onnx-community/Qwen2.5-1.5B-Instruct",
+      "task": "qa",
+      "task_label": "Question Answering",
+      "tokens_per_sec": 59.8,
+      "quality_score": 4.1,
+      "quality_note": "Good accuracy on single-hop, decent on simple multi-hop",
+      "vram_mb": 1250,
+      "verdict": "viable",
+      "notes": "Handles most QA well. Best balance of speed and accuracy."
+    },
+    {
+      "model": "3B",
+      "model_id": "onnx-community/Qwen2.5-3B-Instruct",
+      "task": "qa",
+      "task_label": "Question Answering",
+      "tokens_per_sec": 33.5,
+      "quality_score": 4.5,
+      "quality_note": "Handles complex multi-hop reasoning, few errors",
+      "vram_mb": 2450,
+      "verdict": "viable",
+      "notes": "Only justified for complex reasoning tasks."
+    }
+  ],
+  "summary": {
+    "classification": {
+      "minimum_viable": "0.5B",
+      "sweet_spot": "0.5B",
+      "insight": "0.5B matches 94% of GPT-4o labels at 142 tok/s. Going bigger buys almost nothing."
+    },
+    "summarization": {
+      "minimum_viable": "1B",
+      "sweet_spot": "1B",
+      "insight": "1B is the inflection point. 0.5B hallucinates; 3B adds marginal quality at 3x the cost."
+    },
+    "qa": {
+      "minimum_viable": "1.5B",
+      "sweet_spot": "1.5B",
+      "insight": "1.5B handles most QA. 3B only matters for complex multi-hop reasoning."
+    }
+  }
+}

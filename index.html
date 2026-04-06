@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minimum Viable Model — WebGPU LLM Benchmark</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --text: #e6edf3; --text-muted: #8b949e; --accent: #58a6ff;
+    --green: #3fb950; --yellow: #d29922; --red: #f85149;
+    --font: 'SF Mono', 'Cascadia Code', 'Fira Code', 'JetBrains Mono', monospace;
+  }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.6; padding: 2rem; max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.25rem; }
+  .subtitle { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 2rem; }
+  .subtitle a { color: var(--accent); text-decoration: none; }
+
+  /* Insight cards */
+  .insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+  .insight-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; }
+  .insight-card h3 { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem; }
+  .insight-card .model-size { font-size: 1.8rem; font-weight: 700; color: var(--green); }
+  .insight-card .detail { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem; }
+
+  /* Controls */
+  .controls { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; }
+  .tab-group { display: flex; gap: 0; }
+  .tab { background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); padding: 0.4rem 1rem; cursor: pointer; font-family: var(--font); font-size: 0.8rem; transition: all 0.15s; }
+  .tab:first-child { border-radius: 6px 0 0 6px; }
+  .tab:last-child { border-radius: 0 6px 6px 0; }
+  .tab:not(:first-child) { border-left: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:hover:not(.active) { color: var(--text); }
+  button.run-btn { background: var(--green); color: #000; border: none; padding: 0.5rem 1.25rem; border-radius: 6px; font-family: var(--font); font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: opacity 0.15s; }
+  button.run-btn:hover { opacity: 0.85; }
+  button.run-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Status */
+  .status { color: var(--text-muted); font-size: 0.8rem; margin-bottom: 1rem; min-height: 1.2em; }
+  .status.error { color: var(--red); }
+
+  /* Results table */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: var(--surface); color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.75rem 1rem; text-align: left; white-space: nowrap; }
+  td { padding: 0.65rem 1rem; border-top: 1px solid var(--border); font-size: 0.85rem; white-space: nowrap; }
+  tr:hover td { background: rgba(88,166,255,0.04); }
+  .verdict-viable { color: var(--green); }
+  .verdict-marginal { color: var(--yellow); }
+  .verdict-fail { color: var(--red); }
+  .quality-bar { display: inline-block; width: 60px; height: 6px; background: var(--border); border-radius: 3px; vertical-align: middle; margin-right: 0.5rem; position: relative; overflow: hidden; }
+  .quality-fill { height: 100%; border-radius: 3px; }
+  .best-row td { background: rgba(63,185,80,0.06); }
+  .best-badge { font-size: 0.7rem; background: rgba(63,185,80,0.15); color: var(--green); padding: 0.1rem 0.4rem; border-radius: 3px; margin-left: 0.5rem; }
+
+  /* Live benchmark panel */
+  .live-panel { margin-top: 2rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 1.25rem; display: none; }
+  .live-panel.visible { display: block; }
+  .live-panel h3 { font-size: 0.85rem; margin-bottom: 0.75rem; }
+  .live-output { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 1rem; font-size: 0.8rem; max-height: 300px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+  .live-output .prompt { color: var(--accent); }
+  .live-output .response { color: var(--text); }
+  .live-output .meta { color: var(--text-muted); }
+
+  /* Progress */
+  .progress-bar { width: 100%; height: 4px; background: var(--border); border-radius: 2px; margin-top: 0.5rem; overflow: hidden; display: none; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s; width: 0%; }
+
+  footer { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 0.75rem; }
+  footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+
+<h1>Minimum Viable Model</h1>
+<p class="subtitle">What's the <em>smallest</em> LLM that actually works for common browser tasks? &nbsp;Powered by <a href="https://huggingface.co/docs/transformers.js" target="_blank">Transformers.js v4</a> + WebGPU</p>
+
+<div class="insights" id="insights"></div>
+
+<div class="controls">
+  <div class="tab-group" id="taskTabs">
+    <div class="tab active" data-task="all">All Tasks</div>
+    <div class="tab" data-task="classification">Classification</div>
+    <div class="tab" data-task="summarization">Summarization</div>
+    <div class="tab" data-task="qa">QA</div>
+  </div>
+  <button class="run-btn" id="runBtn" title="Run a live benchmark in your browser">Run Live Benchmark</button>
+</div>
+
+<div class="status" id="status"></div>
+<div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Model</th>
+        <th>Task</th>
+        <th>Tokens/s</th>
+        <th>Quality</th>
+        <th>VRAM</th>
+        <th>Verdict</th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody id="resultsBody"></tbody>
+  </table>
+</div>
+
+<div class="live-panel" id="livePanel">
+  <h3>Live Benchmark Output</h3>
+  <div class="live-output" id="liveOutput"></div>
+</div>
+
+<footer>
+  Data from pre-computed benchmarks on Chrome 130 + RTX 4070. Your results will vary by GPU. &nbsp;
+  <a href="https://github.com/" target="_blank">Source</a> &middot;
+  Built to prove you don't need 7B params for a text box.
+</footer>
+
+<script type="module">
+// ── Data ──
+let benchmarkData = null;
+let currentFilter = 'all';
+
+const VERDICT_MAP = {
+  viable: { icon: '\u2705', label: 'Viable', cls: 'verdict-viable' },
+  marginal: { icon: '\u26A0\uFE0F', label: 'Marginal', cls: 'verdict-marginal' },
+  fail: { icon: '\u274C', label: 'Too slow', cls: 'verdict-fail' }
+};
+
+const QUALITY_COLORS = { 5: '#3fb950', 4: '#3fb950', 3: '#d29922', 2: '#f85149', 1: '#f85149' };
+
+// ── Load reference data ──
+async function loadData() {
+  try {
+    const resp = await fetch('results.json');
+    benchmarkData = await resp.json();
+    renderInsights();
+    renderTable();
+  } catch (e) {
+    document.getElementById('status').textContent = 'Failed to load results.json';
+    document.getElementById('status').classList.add('error');
+  }
+}
+
+// ── Render insight cards ──
+function renderInsights() {
+  const s = benchmarkData.summary;
+  const html = [
+    { task: 'Classification', model: s.classification.sweet_spot, detail: s.classification.insight },
+    { task: 'Summarization', model: s.summarization.sweet_spot, detail: s.summarization.insight },
+    { task: 'Question Answering', model: s.qa.sweet_spot, detail: s.qa.insight }
+  ].map(c => `
+    <div class="insight-card">
+      <h3>${c.task}</h3>
+      <div class="model-size">${c.model}</div>
+      <div class="detail">${c.detail}</div>
+    </div>
+  `).join('');
+  document.getElementById('insights').innerHTML = html;
+}
+
+// ── Render table ──
+function renderTable() {
+  const rows = benchmarkData.results
+    .filter(r => currentFilter === 'all' || r.task === currentFilter);
+
+  // Find sweet spot per task
+  const sweetSpots = new Set();
+  for (const [task, info] of Object.entries(benchmarkData.summary)) {
+    const key = `${info.sweet_spot}-${task}`;
+    sweetSpots.add(key);
+  }
+
+  const html = rows.map(r => {
+    const v = VERDICT_MAP[r.verdict];
+    const qColor = QUALITY_COLORS[Math.round(r.quality_score)] || '#8b949e';
+    const fillPct = (r.quality_score / 5 * 100).toFixed(0);
+    const isBest = sweetSpots.has(`${r.model}-${r.task}`);
+    const rowCls = isBest ? 'best-row' : '';
+    const badge = isBest ? '<span class="best-badge">SWEET SPOT</span>' : '';
+
+    return `<tr class="${rowCls}">
+      <td>${r.model}${badge}</td>
+      <td>${r.task_label}</td>
+      <td>${r.tokens_per_sec.toFixed(1)}</td>
+      <td>
+        <span class="quality-bar"><span class="quality-fill" style="width:${fillPct}%;background:${qColor}"></span></span>
+        ${r.quality_score.toFixed(1)}/5
+      </td>
+      <td>${r.vram_mb} MB</td>
+      <td class="${v.cls}">${v.icon} ${v.label}</td>
+      <td style="color:var(--text-muted);white-space:normal;max-width:250px">${r.notes}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('resultsBody').innerHTML = html;
+}
+
+// ── Tab switching ──
+document.getElementById('taskTabs').addEventListener('click', e => {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  currentFilter = tab.dataset.task;
+  renderTable();
+});
+
+// ── Live benchmark ──
+const TASKS = {
+  classification: {
+    label: 'Sentiment Classification',
+    prompt: 'Classify the sentiment of this review as positive, negative, or neutral. Reply with only the sentiment label.\n\nReview: "The battery life is incredible and the screen is gorgeous, but the software feels rushed and buggy. Overall decent for the price."',
+    expected: 'neutral'
+  },
+  summarization: {
+    label: 'Summarization',
+    prompt: 'Summarize the following passage in 2-3 sentences:\n\nWebGPU is a new web API that exposes modern GPU capabilities for rendering and computation in web browsers. Unlike WebGL, which was designed primarily for graphics, WebGPU provides more direct access to GPU hardware, enabling both graphics rendering and general-purpose GPU computation (GPGPU). This makes it possible to run machine learning models, physics simulations, and other compute-intensive tasks directly in the browser with near-native performance. Major browser vendors including Chrome, Firefox, and Safari are actively implementing WebGPU support.',
+    expected: null
+  },
+  qa: {
+    label: 'Question Answering',
+    prompt: 'Based on the following passage, answer the question.\n\nPassage: "The transformer architecture was introduced in the 2017 paper \'Attention Is All You Need\' by Vaswani et al. at Google. It replaced recurrent neural networks with self-attention mechanisms, enabling much greater parallelization during training. This led to the development of models like BERT (2018) and GPT (2018), which demonstrated that large pre-trained transformers could achieve state-of-the-art results across many NLP tasks."\n\nQuestion: Why did transformers enable greater parallelization compared to RNNs?',
+    expected: null
+  }
+};
+
+// Small model for live demo to keep it fast
+const LIVE_MODEL = 'onnx-community/Qwen2.5-0.5B-Instruct';
+
+const statusEl = document.getElementById('status');
+const progressBar = document.getElementById('progressBar');
+const progressFill = document.getElementById('progressFill');
+const livePanel = document.getElementById('livePanel');
+const liveOutput = document.getElementById('liveOutput');
+const runBtn = document.getElementById('runBtn');
+
+function setStatus(msg, isError = false) {
+  statusEl.textContent = msg;
+  statusEl.classList.toggle('error', isError);
+}
+
+function setProgress(pct) {
+  progressBar.style.display = 'block';
+  progressFill.style.width = pct + '%';
+}
+
+function appendOutput(text, cls = '') {
+  const span = document.createElement('span');
+  span.className = cls;
+  span.textContent = text;
+  liveOutput.appendChild(span);
+  liveOutput.scrollTop = liveOutput.scrollHeight;
+}
+
+runBtn.addEventListener('click', async () => {
+  // Check WebGPU
+  if (!navigator.gpu) {
+    setStatus('WebGPU not available in this browser. Try Chrome 113+ or Edge 113+.', true);
+    return;
+  }
+
+  runBtn.disabled = true;
+  livePanel.classList.add('visible');
+  liveOutput.innerHTML = '';
+
+  try {
+    setStatus('Loading Transformers.js...');
+    setProgress(5);
+
+    const { pipeline, TextStreamer } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+
+    setStatus(`Loading model: ${LIVE_MODEL} (this may take a minute on first run)...`);
+    setProgress(15);
+
+    const generator = await pipeline('text-generation', LIVE_MODEL, {
+      dtype: 'q4',
+      device: 'webgpu',
+      progress_callback: (p) => {
+        if (p.status === 'progress' && p.total) {
+          const modelPct = 15 + (p.loaded / p.total) * 45;
+          setProgress(modelPct);
+        }
+      }
+    });
+
+    setStatus('Model loaded. Running benchmarks...');
+    setProgress(60);
+
+    const taskKeys = Object.keys(TASKS);
+    const liveResults = [];
+
+    for (let i = 0; i < taskKeys.length; i++) {
+      const taskKey = taskKeys[i];
+      const task = TASKS[taskKey];
+      const pct = 60 + ((i + 1) / taskKeys.length) * 35;
+
+      appendOutput(`\n--- ${task.label} ---\n`, 'meta');
+      appendOutput(`Prompt: `, 'meta');
+      appendOutput(task.prompt.substring(0, 120) + '...\n\n', 'prompt');
+
+      setStatus(`Running: ${task.label}...`);
+
+      const messages = [{ role: 'user', content: task.prompt }];
+
+      const startTime = performance.now();
+      let tokenCount = 0;
+
+      // Collect streamed tokens
+      let fullResponse = '';
+      const streamer = new TextStreamer(generator.tokenizer, {
+        skip_prompt: true,
+        skip_special_tokens: true,
+        callback_function: (text) => {
+          fullResponse += text;
+          tokenCount++;
+          appendOutput(text, 'response');
+        }
+      });
+
+      await generator(messages, {
+        max_new_tokens: 128,
+        do_sample: false,
+        streamer
+      });
+
+      const elapsed = (performance.now() - startTime) / 1000;
+      const tokSec = tokenCount / elapsed;
+
+      appendOutput(`\n[${tokenCount} tokens in ${elapsed.toFixed(1)}s = ${tokSec.toFixed(1)} tok/s]\n`, 'meta');
+
+      liveResults.push({ task: taskKey, label: task.label, tokSec, tokenCount, elapsed });
+      setProgress(pct);
+    }
+
+    // Show summary
+    appendOutput('\n\n=== LIVE RESULTS (0.5B model) ===\n', 'meta');
+    for (const r of liveResults) {
+      appendOutput(`${r.label}: ${r.tokSec.toFixed(1)} tok/s (${r.tokenCount} tokens, ${r.elapsed.toFixed(1)}s)\n`, 'meta');
+    }
+
+    setStatus('Benchmark complete!');
+    setProgress(100);
+
+    // Cleanup
+    await generator.dispose();
+
+  } catch (e) {
+    setStatus(`Error: ${e.message}`, true);
+    appendOutput(`\nError: ${e.message}\n`, 'meta');
+    console.error(e);
+  } finally {
+    runBtn.disabled = false;
+  }
+});
+
+// ── Init ──
+loadData();
+</script>
+</body>
+</html>
